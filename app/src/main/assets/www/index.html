@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>여행비 정산기</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="brand-ico">✈️</span>
+    <div class="brand-text">
+      <div class="brand-title">여행비 정산기</div>
+      <div class="brand-sub">카드 · 현금 쓴 만큼 더하기</div>
+    </div>
+  </div>
+</header>
+
+<main id="app" class="app"></main>
+
+<nav class="bottom-bar">
+  <div class="bottom-actions">
+    <button id="openSms" class="primary">
+      <span class="pb-ico">✉️</span>
+      <span>문자로 추가</span>
+    </button>
+    <button id="openEntry" class="secondary">
+      <span class="pb-ico">✏️</span>
+      <span>직접 입력</span>
+    </button>
+  </div>
+  <p class="hint">카드 승인 문자는 <b>공유</b>로 바로 · <b>직접 입력</b>은 금액·사용처만 적으면 됩니다</p>
+</nav>
+
+<div id="sheetRoot"></div>
+<div id="viewerRoot"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

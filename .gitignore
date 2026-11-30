@@ -1,0 +1,28 @@
+# 빌드 산출물
+build/
+app/build/
+.gradle/
+.local/
+*.iml
+.idea/
+
+# 로컬 설정(사용자 PC의 SDK 경로)
+local.properties
+
+# 테스트가 만드는 미리보기 상태 JSON
+preview_state.json
+preview_states.json
+preview_parsed.json
+
+# 릴리즈에만 올리는 APK
+dist/
+*.apk
+*.aab
+
+# 잡동사니
+.DS_Store
+Thumbs.db
+
+# 파이썬 캐시
+__pycache__/
+*.pyc
