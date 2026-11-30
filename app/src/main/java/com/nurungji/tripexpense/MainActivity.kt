@@ -314,6 +314,8 @@ class MainActivity : Activity() {
         s.domStorageEnabled = true
         s.allowFileAccess = true
         s.allowContentAccess = true
+        @Suppress("DEPRECATION")
+        s.allowFileAccessFromFileURLs = true
         s.textZoom = 100
         s.setSupportZoom(false)
         s.builtInZoomControls = false

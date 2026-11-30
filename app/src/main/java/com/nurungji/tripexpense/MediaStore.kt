@@ -65,6 +65,12 @@ class MediaStore(private val context: Context) {
 
     fun photoExists(name: String): Boolean = File(photos, name).exists()
 
+    fun photoFile(name: String): File = File(photos, File(name).name)
+
+    fun thumbFile(name: String): File = File(thumbs, File(name).name).let {
+        if (it.exists()) it else photoFile(name)
+    }
+
     private fun extensionFor(uri: Uri): String {
         val type = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: ""
         return when {

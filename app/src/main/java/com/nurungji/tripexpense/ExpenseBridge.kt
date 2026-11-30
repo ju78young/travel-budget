@@ -134,6 +134,28 @@ class ExpenseBridge(
 
     // ---------------------------------------------------------------- 사진
 
+    /**
+     * 웹 화면이 file:// 사진을 못 읽는 기기가 있을 때의 마지막 수단.
+     * 사진 파일을 data URL 로 넘겨 화면에 반드시 보이게 한다(목록은 축소본, 크게 보기는 원본).
+     */
+    @JavascriptInterface
+    fun imageData(name: String, thumb: Boolean): String {
+        return try {
+            val file = if (thumb) media.thumbFile(name) else media.photoFile(name)
+            if (!file.exists() || file.length() <= 0L || file.length() > 14L * 1024 * 1024) return ""
+            val mime = when (file.extension.lowercase()) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                else -> "image/jpeg"
+            }
+            val b64 = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+            "data:$mime;base64,$b64"
+        } catch (t: Throwable) {
+            ""
+        }
+    }
+
     /** 갤러리·파일 앱에서 사진 고르기(고른 뒤 window.TripApp.onPhotosPicked 로 돌아온다). */
     @JavascriptInterface
     fun addPhotos() {

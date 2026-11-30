@@ -125,6 +125,7 @@ def main():
             ("다리 정상", run_bridge_mode),
             ("안드로이드 수신자 규칙", run_android_mode),
             ("다리 없음(local 폴백)", run_local_mode),
+            ("사진 폴백", run_photo_fallback_mode),
         ):
             try:
                 fn(browser, check, state, parsed, entry_id, phase)
@@ -357,6 +358,31 @@ def run_android_mode(browser, check, state, parsed, entry_id, phase):
     page.wait_for_timeout(200)
     adds = [c for c in page.evaluate("window.__calls") if c[0] == "addEntry"]
     check(tag + "실기기 규칙에서도 저장 호출됨", len(adds) == 1, adds)
+    check(tag + "자바스크립트 오류 없음", not errors, errors)
+    page.close()
+
+
+def run_photo_fallback_mode(browser, check, state, parsed, entry_id, phase):
+    """기기가 file:// 사진을 막아도 다리의 data URL 로 한 번 더 시도해야 한다."""
+    blocked = json.loads(json.dumps(state))
+    blocked["days"][0]["entries"][0]["photos"] = [
+        {"name": "blocked.jpg", "url": "file:///blocked/blocked.jpg", "thumb": "file:///blocked/blocked.jpg"}
+    ]
+    extra = (
+        "\nwindow.TripBridge.imageData = function (name, thumb) {"
+        " window.__calls.push(['imageData', name, thumb]);"
+        " return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='; };\n"
+    )
+    stub = make_stub(STUB, blocked, parsed) + extra
+    page, errors = open_page(browser, phase, stub)
+    page.wait_for_selector(".thumb img", state="attached")
+    page.wait_for_timeout(600)
+    tag = f"[{phase}] "
+    src = page.get_attribute(".thumb img", "src")
+    check(tag + "막힌 file:// 사진은 data URL 로 대신 그림", src and src.startswith("data:image"), src)
+    calls = page.evaluate("window.__calls")
+    check(tag + "사진 폴백은 다리의 imageData 를 씀",
+          any(c[0] == "imageData" for c in calls), calls)
     check(tag + "자바스크립트 오류 없음", not errors, errors)
     page.close()
 

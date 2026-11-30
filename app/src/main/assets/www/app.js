@@ -825,7 +825,7 @@
     if (!e.photos || !e.photos.length) return '';
     var thumbs = e.photos.map(function (p, i) {
       return '<button class="thumb" data-act="viewPhoto" data-id="' + esc(e.id) + '" data-i="' + i + '">' +
-        (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="첨부 사진" onerror="this.classList.add(\'fail\')">' : '') +
+        (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="첨부 사진" data-photo="' + esc(p.name) + '" data-thumb="1">' : '') +
         '</button>';
     }).join('');
     return '<div class="entry-photos">' + thumbs + '</div>';
@@ -947,6 +947,7 @@
     appEl.innerHTML = modeNoteHtml() + summaryHtml() + daysHtml() +
       (state.trip ? docsHtml() + backupHtml() : '');
     window.scrollTo(0, y);
+    attachPhotoFallbacks(appEl);
   }
 
   // ------------------------------------------------------------ 시트 공통
@@ -957,6 +958,7 @@
     if (first && first.type !== 'date') {
       try { first.focus(); } catch (e) { /* ignore */ }
     }
+    attachPhotoFallbacks(sheetRoot);
   }
 
   function closeSheet() {
@@ -1030,7 +1032,7 @@
   function photoStripHtml() {
     var thumbs = sheetPhotos.map(function (p, i) {
       return '<span class="pthumb">' +
-        (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="첨부 사진" onerror="this.classList.add(\'fail\')">' : '') +
+        (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="첨부 사진" data-photo="' + esc(p.name) + '" data-thumb="1">' : '') +
         '<button class="pthumb-del" data-act="removePhoto" data-i="' + i + '" aria-label="사진 빼기">✕</button>' +
         '</span>';
     }).join('');
@@ -1043,8 +1045,8 @@
     var strip = document.getElementById('photoStrip');
     if (!strip) return;
     var wrap = strip.parentNode;
-    var html = photoStripHtml();
-    wrap.innerHTML = html;
+    wrap.innerHTML = photoStripHtml();
+    attachPhotoFallbacks(wrap);
   }
 
   function addPhotosRequest() {
@@ -1072,6 +1074,42 @@
       try { callBridge('discardPhotos', [photo.name]); } catch (e) { /* 무시 */ }
     }
     renderPhotoStrip();
+  }
+
+  /**
+   * 사진이 화면에 뜨지 않으면(기기가 file:// 사진을 막는 경우 등) 앱 다리에서
+   * data URL 로 받아 한 번 더 시도한다. 그래도 안 되면 썸네일 자리에 카메라 표시가 남는다.
+   */
+  function attachPhotoFallbacks(root) {
+    var scope = root || document;
+    var imgs = scope.querySelectorAll('img[data-photo]');
+    for (var i = 0; i < imgs.length; i++) {
+      (function (img) {
+        function giveUp() {
+          img.classList.add('fail');
+          var stage = img.closest ? img.closest('.viewer-stage') : null;
+          if (stage) stage.classList.add('broken');
+        }
+        function retry() {
+          if (img.getAttribute('data-tried') === '1') { giveUp(); return; }
+          img.setAttribute('data-tried', '1');
+          var data = '';
+          try {
+            data = window.TripBridge && window.TripBridge.imageData
+              ? window.TripBridge.imageData(img.getAttribute('data-photo'), img.getAttribute('data-thumb') === '1')
+              : '';
+          } catch (e) { data = ''; }
+          if (data) img.src = data; else giveUp();
+        }
+        img.addEventListener('error', retry);
+        img.addEventListener('load', function () {
+          var stage = img.closest ? img.closest('.viewer-stage') : null;
+          if (stage) stage.classList.remove('broken');
+        });
+        // 이미 실패한 채로 그려진 경우(캐시된 실패)도 한 번 더 시도한다
+        if (img.complete && img.naturalWidth === 0 && !img.getAttribute('data-tried')) retry();
+      })(imgs[i]);
+    }
   }
 
   // ------------------------------------------------------------ 사진 크게 보기
@@ -1137,7 +1175,8 @@
         '</div>' +
         '<div class="viewer-stage" id="viewerStage">' +
           '<img class="viewer-img" src="' + esc(p.url || p.thumb || '') + '" alt="첨부 사진 크게 보기" ' +
-            'style="transform:translate(0px,0px) scale(1)" onerror="this.parentNode.classList.add(\'broken\')">' +
+            'data-photo="' + esc(p.name) + '" data-thumb="0" ' +
+            'style="transform:translate(0px,0px) scale(1)">' +
           '<div class="viewer-missing">사진을 불러오지 못했습니다</div>' +
         '</div>' +
         (multi
@@ -1147,6 +1186,7 @@
         (viewer.caption ? '<div class="viewer-caption">' + esc(viewer.caption) + '</div>' : '') +
       '</div>';
 
+    attachPhotoFallbacks(viewerRoot);
     var stage = document.getElementById('viewerStage');
     if (stage) bindViewerGestures(stage);
   }
