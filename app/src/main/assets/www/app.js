@@ -921,7 +921,7 @@
           '<span class="tool-ico">📄</span>' +
           '<span class="tool-main">' +
             '<span class="tool-title">PDF로 내보내기</span>' +
-            '<span class="tool-sub">여행 전체 또는 하루만 · 정산 표 A4</span>' +
+            '<span class="tool-sub">기간 전체 · 하루만 골라 A4 정산 표</span>' +
           '</span>' +
           '<span class="tool-arrow">›</span>' +
         '</button>' +
@@ -1818,6 +1818,7 @@
         toast((result && result.message) || 'PDF를 만들지 못했습니다');
         return;
       }
+      toastEl.hidden = true; // '만드는 중' 안내는 결과가 나오면 지운다
       pdfResultSheet(result);
     }, 40);
   }
