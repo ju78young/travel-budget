@@ -202,5 +202,5 @@ object StateJson {
 
 /** 화면에 표시할 앱 버전 (build.gradle.kts 의 versionName 과 맞춘다). */
 object BuildInfo {
-    const val VERSION_NAME = "1.0.0"
+    const val VERSION_NAME = "1.1.0"
 }

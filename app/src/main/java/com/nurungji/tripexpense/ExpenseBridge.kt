@@ -205,6 +205,14 @@ class ExpenseBridge(
         saveAndState()
     }
 
+    // ---------------------------------------------------------------- PDF 내보내기
+
+    /** 화면이 만든 정산 보고서를 인쇄 화면("PDF로 저장")으로 연다. */
+    @JavascriptInterface
+    fun exportPdf(jobName: String, html: String) {
+        main.post { activity.exportPdf(jobName, html) }
+    }
+
     // ---------------------------------------------------------------- 백업·복원
 
     /**

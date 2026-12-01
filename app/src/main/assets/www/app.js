@@ -369,7 +369,7 @@
         ok: true,
         today: isoOf(today),
         todayLabel: (today.getMonth() + 1) + '월 ' + today.getDate() + '일 ' + weekdayKo(today) + '요일',
-        appVersion: '1.0.0-local',
+        appVersion: '1.1.0-local',
         trip: null,
         total: 0, card: 0, cash: 0, count: 0, perDay: 0,
         todaySpent: 0, dayNo: 0, phase: 'none',
@@ -901,6 +901,14 @@
   function backupHtml() {
     return '' +
       '<section class="card tools">' +
+        '<button class="tool-btn" data-act="pdfSheet">' +
+          '<span class="tool-ico">🖨️</span>' +
+          '<span class="tool-main">' +
+            '<span class="tool-title">PDF 내보내기</span>' +
+            '<span class="tool-sub">정산 내역을 PDF 파일로 저장</span>' +
+          '</span>' +
+          '<span class="tool-arrow">›</span>' +
+        '</button>' +
         '<button class="tool-btn" data-act="backupSheet">' +
           '<span class="tool-ico">📦</span>' +
           '<span class="tool-main">' +
@@ -1569,6 +1577,43 @@
       '</div>');
   }
 
+  // ------------------------------------------------------------ PDF 내보내기
+
+  function pdfSheet() {
+    if (!state.count) {
+      toast('내보낼 지출이 없습니다');
+      return;
+    }
+    var photos = window.TripReport.photoCount(state);
+    openSheet('' +
+      '<div class="sheet-grip"></div>' +
+      '<div class="sheet-title">PDF 내보내기</div>' +
+      '<div class="sheet-desc"><b>' + esc(state.trip.name) + '</b>의 합계와 일자별 내역 ' + state.count + '건을 ' +
+        '정산 보고서로 만듭니다. 인쇄 화면이 열리면 프린터에서 <b>PDF로 저장</b>을 골라 주세요.</div>' +
+      '<div class="sheet-btns">' +
+        '<button class="solid-btn" data-act="exportPdf" data-photos="0">내역만 저장</button>' +
+        (photos
+          ? '<button class="ghost-btn" data-act="exportPdf" data-photos="1">사진 ' + photos + '장 포함해서 저장</button>'
+          : '') +
+        '<button class="ghost-btn" data-act="closeSheet">닫기</button>' +
+      '</div>');
+  }
+
+  function exportPdf(withPhotos) {
+    if (!isBridge() || typeof window.TripBridge.exportPdf !== 'function') {
+      toast('PDF 저장은 앱에서 할 수 있습니다');
+      return;
+    }
+    try {
+      window.TripBridge.exportPdf(window.TripReport.fileName(state),
+        window.TripReport.build(state, withPhotos));
+      closeSheet();
+      toast('PDF를 준비하는 중…');
+    } catch (e) {
+      toast('PDF를 만들지 못했습니다');
+    }
+  }
+
   // ------------------------------------------------------------ 백업·복원
 
   function backupSheet() {
@@ -1686,6 +1731,8 @@
         var afterDoc = call('deleteDoc', [el.getAttribute('data-id')]);
         if (afterDoc) { applyState(afterDoc); closeSheet(); toast('문서를 지웠습니다'); }
         break;
+      case 'pdfSheet': pdfSheet(); break;
+      case 'exportPdf': exportPdf(el.getAttribute('data-photos') === '1'); break;
       case 'backupSheet': backupSheet(); break;
       case 'makeBackup': makeBackup(el.getAttribute('data-all') === '1'); break;
       case 'saveBackup':

@@ -56,6 +56,7 @@ window.TripBridge = {
   saveBackup: function (name) { rec('saveBackup', arguments); },
   shareBackup: function (name) { rec('shareBackup', arguments); },
   restoreBackup: function () { rec('restoreBackup', arguments); },
+  exportPdf: function (name, html) { rec('exportPdf', arguments); },
   parseSms: function (t) { rec('parseSms', arguments); return P; },
   requestClipboard: function () {
     rec('requestClipboard', arguments);
@@ -275,6 +276,23 @@ def run_bridge_mode(browser, check, state, parsed, entry_id, phase):
     page.click("[data-act='addDoc']")
     page.wait_for_timeout(150)
     check(tag + "＋ PDF → addDoc 호출", ["addDoc"] in calls())
+
+    # PDF 내보내기
+    page.click("[data-act='pdfSheet']")
+    page.wait_for_timeout(150)
+    check(tag + "PDF 시트에 사진 포함 버튼(3장)", "사진 3장" in page.inner_text(".sheet"))
+    page.click("[data-act='exportPdf'][data-photos='0']")
+    page.wait_for_timeout(150)
+    pdf = last("exportPdf")
+    check(tag + "내역만 저장 → exportPdf(파일 이름, 보고서)", pdf and pdf[1].startswith("제주여행_정산_")
+          and "65,500원" in pdf[2] and "trip-photo:" not in pdf[2], pdf and pdf[1])
+    page.click("[data-act='pdfSheet']")
+    page.wait_for_timeout(120)
+    page.click("[data-act='exportPdf'][data-photos='1']")
+    page.wait_for_timeout(150)
+    pdf = last("exportPdf")
+    check(tag + "사진 포함 → 사진 자리표시 3개", pdf and pdf[2].count("trip-photo:") == 3,
+          pdf and pdf[2].count("trip-photo:"))
 
     # 9) 백업 만들기 → 저장/공유
     page.click("[data-act='backupSheet']")

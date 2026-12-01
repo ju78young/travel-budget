@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     private lateinit var bridge: ExpenseBridge
     private val media: MediaStore by lazy { MediaStore(this) }
 
+    private val pdfReport: PdfReport by lazy { PdfReport(this, media) }
+
     private var pendingShare: String? = null
     private var pendingBackupName: String? = null
     private var pageReady = false
@@ -264,6 +266,12 @@ class MainActivity : Activity() {
             Log.w(TAG, "PDF 열기 실패", t)
             toastJs("PDF를 열지 못했습니다")
         }
+    }
+
+    // ---------------------------------------------------------------- PDF 내보내기
+
+    fun exportPdf(jobName: String, html: String) {
+        pdfReport.print(jobName, html) { toastJs(it) }
     }
 
     // ---------------------------------------------------------------- 백업 파일 저장·공유·복원

@@ -7,7 +7,9 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -69,6 +71,36 @@ class MediaStore(private val context: Context) {
 
     fun thumbFile(name: String): File = File(thumbs, File(name).name).let {
         if (it.exists()) it else photoFile(name)
+    }
+
+    /**
+     * PDF 보고서에 넣을 사진: 긴 변 1600px 이하 JPEG 의 data URL.
+     * 원본은 건드리지 않는다. 읽지 못하면 빈 문자열.
+     */
+    fun printDataUrl(name: String): String {
+        return try {
+            val src = photoFile(name)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(src.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return ""
+
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PRINT_SIDE) sample *= 2
+
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bitmap = BitmapFactory.decodeFile(src.absolutePath, opts) ?: return ""
+            val scaled = scaleTo(bitmap, PRINT_SIDE)
+            val upright = applyExif(src, scaled)
+            val bytes = ByteArrayOutputStream()
+            upright.compress(Bitmap.CompressFormat.JPEG, 82, bytes)
+            if (upright !== scaled) upright.recycle()
+            if (scaled !== bitmap) scaled.recycle()
+            bitmap.recycle()
+            "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+        } catch (t: Throwable) {
+            Log.w(TAG, "보고서에 넣을 사진을 읽지 못했습니다", t)
+            ""
+        }
     }
 
     private fun extensionFor(uri: Uri): String {
@@ -190,5 +222,6 @@ class MediaStore(private val context: Context) {
 
     companion object {
         private const val TAG = "TripExpense"
+        private const val PRINT_SIDE = 1600
     }
 }
