@@ -17,6 +17,7 @@ class ExpenseBridge(
 
     private val store = ExpenseStore(activity)
     private val book: TripBook = store.load().also { it.ensureSeed(LocalDate.now()) }
+    private val pdfExporter by lazy { PdfExporter(activity, media) }
     private val lock = Any()
     private val main = Handler(Looper.getMainLooper())
     private val mediaUrls = MediaUrls(
@@ -203,6 +204,52 @@ class ExpenseBridge(
         val doc = book.deleteDoc(id)
         if (doc != null) media.deleteDoc(doc.fileName)
         saveAndState()
+    }
+
+    // ---------------------------------------------------------------- PDF 내보내기
+
+    /**
+     * 정산 PDF 를 만든다. dateKey 가 비어 있으면 여행 기간 전체, 아니면 그 하루만.
+     * 사진은 includePhotos=true 일 때만 작게 줄여 넣는다.
+     */
+    @JavascriptInterface
+    fun createPdf(dateKey: String, includePhotos: Boolean): String {
+        val day: LocalDate? = if (dateKey.isBlank()) null else runCatching { LocalDate.parse(dateKey) }.getOrNull()
+        val trip = synchronized(lock) { book.currentTrip() }
+            ?: return "{\"ok\":false,\"message\":${StateJson.quote("여행을 먼저 만들어 주세요")}}"
+        return try {
+            val result = pdfExporter.export(book, trip.id, day, includePhotos, LocalDate.now())
+                ?: return "{\"ok\":false,\"message\":${StateJson.quote("이 기간에는 내보낼 지출이 없습니다")}}"
+            val scope = if (day == null) "여행 기간 전체" else "${PdfText.mdWeek(day)} · 1일"
+            "{" +
+                "\"ok\":true," +
+                "\"name\":${StateJson.quote(result.file.name)}," +
+                "\"size\":${result.file.length()}," +
+                "\"sizeLabel\":${StateJson.quote(sizeLabel(result.file.length()))}," +
+                "\"pages\":${result.pages}," +
+                "\"entries\":${result.entries}," +
+                "\"photos\":${result.photos}," +
+                "\"scope\":${StateJson.quote(scope)}" +
+                "}"
+        } catch (t: Throwable) {
+            android.util.Log.w("TripExpense", "PDF 내보내기 실패", t)
+            "{\"ok\":false,\"message\":${StateJson.quote("PDF 를 만들지 못했습니다")}}"
+        }
+    }
+
+    /** 만든 PDF 를 폰의 원하는 폴더에 저장(SAF). */
+    @JavascriptInterface
+    fun savePdf(name: String) {
+        main.post {
+            activity.rememberPdfName(name)
+            activity.savePdf(name)
+        }
+    }
+
+    /** 만든 PDF 를 카카오톡·메일·드라이브로 공유. */
+    @JavascriptInterface
+    fun sharePdf(name: String) {
+        main.post { activity.sharePdf(name) }
     }
 
     // ---------------------------------------------------------------- 백업·복원

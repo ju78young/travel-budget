@@ -16,7 +16,8 @@ import java.io.FileNotFoundException
  * 안전하게 읽기 전용으로 넘겨 주는 ContentProvider.
  *
  * `file://` 주소를 그대로 넘기면 Android 7 부터 FileUriExposedException 이 나므로
- * `content://<앱ID>.files/docs/<파일이름>`, `content://<앱ID>.files/backup/<파일이름>`
+ * `content://<앱ID>.files/docs/<파일이름>`, `content://<앱ID>.files/backup/<파일이름>`,
+ * `content://<앱ID>.files/pdf/<파일이름>`
  * 주소로만 내주고, 앱 저장소 밖의 파일은 절대 내주지 않는다.
  */
 class LocalFilesProvider : ContentProvider() {
@@ -26,6 +27,7 @@ class LocalFilesProvider : ContentProvider() {
     private fun baseDir(kind: String): File? = when (kind) {
         "docs" -> File(requireNotNull(context).filesDir, "docs")
         "backup" -> File(requireNotNull(context).cacheDir, "backup")
+        "pdf" -> File(requireNotNull(context).cacheDir, "pdf")
         else -> null
     }
 
@@ -41,6 +43,7 @@ class LocalFilesProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String = when (uri.pathSegments.firstOrNull()) {
         "backup" -> "application/zip"
+        "pdf" -> "application/pdf"
         else -> "application/pdf"
     }
 

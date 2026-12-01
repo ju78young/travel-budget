@@ -26,6 +26,7 @@
 
   // 사진 크게 보기 상태
   var viewer = null;
+  var pdfChoice = { scope: 'all', date: '', photos: false };
 
   // ------------------------------------------------------------ 날짜 도우미
 
@@ -912,6 +913,21 @@
       '</section>';
   }
 
+  function pdfToolHtml() {
+    if (!state.trip) return '';
+    return '' +
+      '<section class="card tools">' +
+        '<button class="tool-btn" data-act="pdfSheet">' +
+          '<span class="tool-ico">📄</span>' +
+          '<span class="tool-main">' +
+            '<span class="tool-title">PDF로 내보내기</span>' +
+            '<span class="tool-sub">여행 전체 또는 하루만 · 정산 표 A4</span>' +
+          '</span>' +
+          '<span class="tool-arrow">›</span>' +
+        '</button>' +
+      '</section>';
+  }
+
   function daysHtml() {
     var s = state;
     if (!s.trip) return '';
@@ -945,7 +961,7 @@
     if (!state) return;
     var y = window.scrollY;
     appEl.innerHTML = modeNoteHtml() + summaryHtml() + daysHtml() +
-      (state.trip ? docsHtml() + backupHtml() : '');
+      (state.trip ? pdfToolHtml() + docsHtml() + backupHtml() : '');
     window.scrollTo(0, y);
     attachPhotoFallbacks(appEl);
   }
@@ -1632,6 +1648,200 @@
     }
   }
 
+  // ------------------------------------------------------------ PDF 내보내기
+
+  /** 지출이 있는 날짜만 — 엑셀·PDF 의 '하루만' 목록에 쓴다. */
+  function pdfDates() {
+    var days = (state && state.days) || [];
+    return days.filter(function (d) { return d.entries && d.entries.length; });
+  }
+
+  function pdfStats() {
+    var days = (state && state.days) || [];
+    if (pdfChoice.scope === 'day') {
+      var list = pdfDates();
+      var picked = null;
+      for (var i = 0; i < list.length; i++) if (list[i].date === pdfChoice.date) picked = list[i];
+      if (!picked && list.length) picked = list[0];
+      if (!picked) return { total: 0, card: 0, cash: 0, count: 0, photos: 0, date: '' };
+      var photos = 0;
+      picked.entries.forEach(function (e) { photos += (e.photos || []).length; });
+      return {
+        total: picked.total, card: picked.card, cash: picked.cash,
+        count: picked.entries.length, photos: photos, date: picked.date
+      };
+    }
+    var allPhotos = 0;
+    days.forEach(function (d) { d.entries.forEach(function (e) { allPhotos += (e.photos || []).length; }); });
+    return {
+      total: state.total, card: state.card, cash: state.cash,
+      count: state.count, photos: allPhotos, date: ''
+    };
+  }
+
+  function pdfDayLabel(d) {
+    var no = d.dayNo > 0 ? d.dayNo + '일차 · ' : '기간 밖 · ';
+    return no + d.mmdd + ' (' + d.weekday + ') · ' + d.entries.length + '건';
+  }
+
+  function pdfSumHtml(stats) {
+    var photoLine = pdfChoice.photos
+      ? (stats.photos ? '사진 ' + stats.photos + '장을 작게 줄여 넣습니다' : '이 기간에 넣을 사진이 없습니다')
+      : '사진 없이 표만 만듭니다';
+    return '' +
+      '<div class="result-top">' +
+        '<span class="result-amount">' + won(stats.total) + '</span>' +
+        '<span class="pill neutral">' + stats.count + '건</span>' +
+      '</div>' +
+      '<div class="result-place">카드 ' + won(stats.card) + ' · 현금 ' + won(stats.cash) + '</div>' +
+      '<div class="pdf-sum-note">' + esc(photoLine) + '</div>';
+  }
+
+  function pdfSheet() {
+    if (!state || !state.trip) { toast('여행을 먼저 만들어 주세요'); return; }
+    if (!state.count) { toast('내보낼 지출이 없습니다'); return; }
+    var days = pdfDates();
+    if (pdfChoice.scope === 'day') {
+      var found = false;
+      for (var i = 0; i < days.length; i++) if (days[i].date === pdfChoice.date) found = true;
+      if (!found) pdfChoice.date = days.length ? days[0].date : '';
+    }
+    renderPdfSheet();
+  }
+
+  function renderPdfSheet() {
+    var days = pdfDates();
+    var stats = pdfStats();
+    var picker = pdfChoice.scope === 'day'
+      ? '<div class="field"><div class="field-label">내보낼 날짜</div>' +
+          '<select id="pdfDate" class="input">' +
+            days.map(function (d) {
+              return '<option value="' + esc(d.date) + '"' + (d.date === pdfChoice.date ? ' selected' : '') + '>' +
+                esc(pdfDayLabel(d)) + '</option>';
+            }).join('') +
+          '</select></div>'
+      : '';
+
+    openSheet('' +
+      '<div class="sheet-grip"></div>' +
+      '<div class="sheet-title">📄 PDF로 내보내기</div>' +
+      '<div class="sheet-desc">정산 표를 A4 PDF로 만듭니다. 사진을 넣어도 원본 그대로가 아니라 ' +
+        '<b>작게 줄여</b> 넣습니다.</div>' +
+
+      '<div class="field"><div class="field-label">기간</div>' +
+        '<div class="seg pdf-seg">' +
+          '<button class="seg-btn' + (pdfChoice.scope === 'all' ? ' active' : '') +
+            '" data-act="pdfScope" data-scope="all">여행 기간 전체</button>' +
+          '<button class="seg-btn' + (pdfChoice.scope === 'day' ? ' active' : '') +
+            '" data-act="pdfScope" data-scope="day">하루만</button>' +
+        '</div></div>' +
+      picker +
+
+      '<div class="field"><div class="field-label">사진</div>' +
+        '<label class="toggle-row">' +
+          '<input type="checkbox" id="pdfPhotos"' + (pdfChoice.photos ? ' checked' : '') + '>' +
+          '<span class="toggle-text">' +
+            '<span class="toggle-title">영수증 · 사진 포함</span>' +
+            '<span class="toggle-sub" id="pdfPhotoSub">' + pdfPhotoSub(stats) + '</span>' +
+          '</span>' +
+        '</label></div>' +
+
+      '<div class="result-card" id="pdfSum">' + pdfSumHtml(stats) + '</div>' +
+
+      '<div class="sheet-btns">' +
+        '<button class="solid-btn" data-act="pdfMake">PDF 만들기</button>' +
+        '<button class="ghost-btn" data-act="closeSheet">취소</button>' +
+      '</div>');
+
+    var dateSelect = document.getElementById('pdfDate');
+    if (dateSelect) {
+      dateSelect.addEventListener('change', function () {
+        pdfChoice.date = dateSelect.value;
+        refreshPdfSum();
+      });
+    }
+    var photosBox = document.getElementById('pdfPhotos');
+    if (photosBox) {
+      photosBox.addEventListener('change', function () {
+        pdfChoice.photos = !!photosBox.checked;
+        refreshPdfSum();
+      });
+    }
+  }
+
+  function pdfPhotoSub(stats) {
+    return stats.photos
+      ? '사진 ' + stats.photos + '장 · 긴 변 480px 로 줄여 넣습니다'
+      : '이 기간에 붙인 사진이 없습니다';
+  }
+
+  function refreshPdfSum() {
+    var stats = pdfStats();
+    var box = document.getElementById('pdfSum');
+    if (box) box.innerHTML = pdfSumHtml(stats);
+    var sub = document.getElementById('pdfPhotoSub');
+    if (sub) sub.textContent = pdfPhotoSub(stats);
+  }
+
+  function pickPdfScope(scope) {
+    if (pdfChoice.scope === scope) return;
+    pdfChoice.scope = scope === 'day' ? 'day' : 'all';
+    if (pdfChoice.scope === 'day') {
+      var days = pdfDates();
+      var found = false;
+      for (var i = 0; i < days.length; i++) if (days[i].date === pdfChoice.date) found = true;
+      if (!found) pdfChoice.date = days.length ? days[0].date : '';
+    }
+    renderPdfSheet();
+  }
+
+  function pdfMake() {
+    if (!(MODE === 'bridge' && window.TripBridge && typeof window.TripBridge.createPdf === 'function')) {
+      toast('PDF 내보내기는 앱에서 할 수 있습니다');
+      return;
+    }
+    var stats = pdfStats();
+    if (!stats.count) { toast('내보낼 지출이 없습니다'); return; }
+    var dateKey = pdfChoice.scope === 'day' ? stats.date : '';
+    var withPhotos = !!pdfChoice.photos;
+
+    toast('PDF를 만드는 중…');
+    // 토스트가 먼저 그려지도록 한 박자 쉬고 만든다
+    setTimeout(function () {
+      var result = null;
+      try {
+        result = JSON.parse(window.TripBridge.createPdf(dateKey, withPhotos));
+      } catch (e) {
+        result = null;
+      }
+      if (!result || !result.ok) {
+        toast((result && result.message) || 'PDF를 만들지 못했습니다');
+        return;
+      }
+      pdfResultSheet(result);
+    }, 40);
+  }
+
+  function pdfResultSheet(result) {
+    openSheet('' +
+      '<div class="sheet-grip"></div>' +
+      '<div class="sheet-title">PDF를 만들었습니다</div>' +
+      '<div class="result-card">' +
+        '<div class="result-top">' +
+          '<span class="result-amount">' + esc(result.sizeLabel) + '</span>' +
+          '<span class="pill neutral">' + esc(result.pages) + '쪽</span>' +
+        '</div>' +
+        '<div class="result-place">' + esc(result.name) + '</div>' +
+      '</div>' +
+      '<div class="sheet-desc" style="margin-top:10px">' + esc(result.scope) + ' · 지출 ' +
+        result.entries + '건' + (result.photos ? ' · 사진 ' + result.photos + '장' : '') + '</div>' +
+      '<div class="sheet-btns">' +
+        '<button class="solid-btn" data-act="savePdf" data-name="' + esc(result.name) + '">폰에 저장</button>' +
+        '<button class="ghost-btn" data-act="sharePdf" data-name="' + esc(result.name) + '">공유하기</button>' +
+        '<button class="ghost-btn" data-act="closeSheet">닫기</button>' +
+      '</div>');
+  }
+
   // ------------------------------------------------------------ 클릭 처리
 
   document.addEventListener('click', function (ev) {
@@ -1685,6 +1895,15 @@
       case 'doDeleteDoc':
         var afterDoc = call('deleteDoc', [el.getAttribute('data-id')]);
         if (afterDoc) { applyState(afterDoc); closeSheet(); toast('문서를 지웠습니다'); }
+        break;
+      case 'pdfSheet': pdfSheet(); break;
+      case 'pdfScope': pickPdfScope(el.getAttribute('data-scope')); break;
+      case 'pdfMake': pdfMake(); break;
+      case 'savePdf':
+        try { window.TripBridge.savePdf(el.getAttribute('data-name')); } catch (e) { toast('저장할 곳을 열지 못했습니다'); }
+        break;
+      case 'sharePdf':
+        try { window.TripBridge.sharePdf(el.getAttribute('data-name')); } catch (e) { toast('공유할 앱을 열지 못했습니다'); }
         break;
       case 'backupSheet': backupSheet(); break;
       case 'makeBackup': makeBackup(el.getAttribute('data-all') === '1'); break;

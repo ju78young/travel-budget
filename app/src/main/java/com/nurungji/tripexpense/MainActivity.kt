@@ -27,6 +27,7 @@ class MainActivity : Activity() {
 
     private var pendingShare: String? = null
     private var pendingBackupName: String? = null
+    private var pendingPdfName: String? = null
     private var pageReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -199,6 +200,22 @@ class MainActivity : Activity() {
                 }.start()
             }
 
+            REQ_SAVE_PDF -> {
+                val target = data.data ?: return
+                val name = pendingPdfName ?: return
+                Thread {
+                    val ok = runCatching {
+                        val source = File(File(cacheDir, "pdf"), name)
+                        contentResolver.openOutputStream(target)?.use { out ->
+                            source.inputStream().use { it.copyTo(out) }
+                        } != null
+                    }.getOrDefault(false)
+                    runOnUiThread {
+                        toastJs(if (ok) "PDF를 저장했습니다" else "PDF를 저장하지 못했습니다")
+                    }
+                }.start()
+            }
+
             REQ_BACKUP -> {
                 val uri = data.data ?: return
                 toastJs("백업 파일을 읽는 중…")
@@ -240,6 +257,10 @@ class MainActivity : Activity() {
 
     fun rememberBackupName(name: String) {
         pendingBackupName = name
+    }
+
+    fun rememberPdfName(name: String) {
+        pendingPdfName = name
     }
 
     fun toastJs(message: String) {
@@ -293,6 +314,37 @@ class MainActivity : Activity() {
             startActivity(Intent.createChooser(intent, "백업 파일 공유"))
         } catch (t: Throwable) {
             Log.w(TAG, "백업 공유 실패", t)
+            toastJs("공유할 앱을 열지 못했습니다")
+        }
+    }
+
+    // ---------------------------------------------------------------- PDF 내보내기
+
+    /** 만든 정산 PDF 를 폰의 원하는 곳에 저장한다. */
+    fun savePdf(name: String) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        if (!startPicker(intent, REQ_SAVE_PDF)) {
+            toastJs("저장할 곳을 열지 못했습니다")
+        }
+    }
+
+    /** 만든 정산 PDF 를 메일·메신저(카카오톡 등)·드라이브로 공유한다. */
+    fun sharePdf(name: String) {
+        val uri = LocalFilesProvider.uriFor(this, "pdf", name)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "여행비 정산서")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "정산 PDF 공유"))
+        } catch (t: Throwable) {
+            Log.w(TAG, "PDF 공유 실패", t)
             toastJs("공유할 앱을 열지 못했습니다")
         }
     }
@@ -355,6 +407,7 @@ class MainActivity : Activity() {
         private const val REQ_DOC = 4002
         private const val REQ_SAVE_BACKUP = 4003
         private const val REQ_BACKUP = 4004
+        private const val REQ_SAVE_PDF = 4005
     }
 
     @Deprecated("Deprecated in Java")

@@ -56,6 +56,13 @@ window.TripBridge = {
   saveBackup: function (name) { rec('saveBackup', arguments); },
   shareBackup: function (name) { rec('shareBackup', arguments); },
   restoreBackup: function () { rec('restoreBackup', arguments); },
+  createPdf: function (dateKey, photos) {
+    rec('createPdf', arguments);
+    return JSON.stringify({ok: true, name: '여행비정산_제주여행_1130_20261202.pdf', size: 421888,
+      sizeLabel: '412KB', pages: 2, entries: 2, photos: photos ? 1 : 0, scope: '11.30 (월) · 1일'});
+  },
+  savePdf: function (name) { rec('savePdf', arguments); },
+  sharePdf: function (name) { rec('sharePdf', arguments); },
   parseSms: function (t) { rec('parseSms', arguments); return P; },
   requestClipboard: function () {
     rec('requestClipboard', arguments);
@@ -276,7 +283,66 @@ def run_bridge_mode(browser, check, state, parsed, entry_id, phase):
     page.wait_for_timeout(150)
     check(tag + "＋ PDF → addDoc 호출", ["addDoc"] in calls())
 
-    # 9) 백업 만들기 → 저장/공유
+    # 9) PDF 내보내기 — 기간 고르기·사진 포함·만들기·저장/공유
+    check(tag + "PDF 도구 카드가 보임", page.locator("[data-act='pdfSheet']").count() == 1)
+    page.click("[data-act='pdfSheet']")
+    page.wait_for_timeout(300)
+    check(tag + "PDF 시트가 열림", page.locator(".pdf-seg").count() == 1)
+    sheet = page.inner_text(".sheet")
+    check(tag + "처음엔 여행 기간 전체", "여행 기간 전체" in sheet and "65,500원" in sheet.replace(" ", ""),
+          sheet[:120])
+    check(tag + "하루 목록은 기본으로 숨김", page.locator("#pdfDate").count() == 0)
+
+    page.click("[data-act='pdfScope'][data-scope='day']")
+    page.wait_for_timeout(200)
+    options = page.eval_on_selector_all("#pdfDate option", "els => els.map(e => [e.value, e.textContent])")
+    check(tag + "하루만 → 지출이 있는 날짜만 목록에", len(options) == 2 and
+          options[0][0] == "2026-12-01" and options[1][0] == "2026-11-30", options)
+    check(tag + "하루만 기본값은 그 날 합계", "8,500원" in page.inner_text("#pdfSum").replace(" ", ""),
+          page.inner_text("#pdfSum"))
+
+    page.select_option("#pdfDate", "2026-11-30")
+    page.wait_for_timeout(150)
+    check(tag + "날짜를 바꾸면 합계가 바뀜", "57,000원" in page.inner_text("#pdfSum").replace(" ", ""),
+          page.inner_text("#pdfSum"))
+    check(tag + "그 날 건수 2건", "2건" in page.inner_text("#pdfSum"))
+
+    page.check("#pdfPhotos")
+    page.wait_for_timeout(150)
+    check(tag + "사진 포함을 켜면 안내가 바뀜", "사진 1장" in page.inner_text(".sheet"), page.inner_text(".sheet")[-120:])
+
+    page.click("[data-act='pdfMake']")
+    page.wait_for_timeout(400)
+    made = last("createPdf")
+    check(tag + "PDF 만들기 → createPdf(날짜, 사진포함)", made and made[1] == "2026-11-30" and made[2] is True, made)
+    result = page.inner_text(".sheet")
+    check(tag + "결과에 쪽수·용량·파일 이름", "2쪽" in result and "412KB" in result and "여행비정산" in result, result[:120])
+
+    page.click("[data-act='savePdf']")
+    page.wait_for_timeout(150)
+    check(tag + "폰에 저장 → savePdf(name)", last("savePdf") and
+          last("savePdf")[1] == "여행비정산_제주여행_1130_20261202.pdf", last("savePdf"))
+    page.click("[data-act='sharePdf']")
+    page.wait_for_timeout(150)
+    check(tag + "공유하기 → sharePdf(name)", last("sharePdf") is not None)
+    page.click("[data-act='closeSheet']")
+    page.wait_for_timeout(150)
+
+    # 전체 기간은 사진 없이
+    page.click("[data-act='pdfSheet']")
+    page.wait_for_timeout(200)
+    page.click("[data-act='pdfScope'][data-scope='all']")
+    page.wait_for_timeout(150)
+    page.uncheck("#pdfPhotos")
+    page.wait_for_timeout(100)
+    page.click("[data-act='pdfMake']")
+    page.wait_for_timeout(400)
+    made = last("createPdf")
+    check(tag + "전체 기간 · 사진 없이 → createPdf('', false)", made and made[1] == "" and made[2] is False, made)
+    page.click("[data-act='closeSheet']")
+    page.wait_for_timeout(150)
+
+    # 10) 백업 만들기 → 저장/공유
     page.click("[data-act='backupSheet']")
     page.wait_for_timeout(150)
     page.click("[data-act='makeBackup'][data-all='0']")
@@ -295,7 +361,7 @@ def run_bridge_mode(browser, check, state, parsed, entry_id, phase):
     page.click("[data-act='closeSheet']")
     page.wait_for_timeout(150)
 
-    # 10) 복원
+    # 11) 복원
     page.click("[data-act='backupSheet']")
     page.wait_for_timeout(120)
     page.click("[data-act='restoreBackup']")
@@ -310,7 +376,7 @@ def run_bridge_mode(browser, check, state, parsed, entry_id, phase):
           page.inner_text(".total-amount"))
     check(tag + "복원 안내 토스트", "복원했습니다" in page.inner_text("#toast"), page.inner_text("#toast"))
 
-    # 11) 문자 등록
+    # 12) 문자 등록
     page.click("#openSms")
     page.wait_for_timeout(120)
     page.click("[data-act='paste']")
